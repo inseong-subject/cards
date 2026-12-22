@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>인성 과목선택 가이드 · 카드 게임</title>
+<link rel="stylesheet" href="shared/css/style.css?v=8ae9e58c">
+<link rel="stylesheet" href="css/cards.css?v=e6e142bc">
+</head>
+<body>
+<!-- 모자 화면: 로그인(지금 게임과 같음) -->
+<main class="stage" id="hatScreen" hidden>
+  <header class="hhead">
+    <div class="brand"><canvas class="crest" id="crest" role="img" aria-label="광주인성고등학교 교표"></canvas><h1 id="title">인성 과목선택 가이드</h1></div>
+    <p class="yr"><span class="yr-tag" data-yr></span></p>
+    <p class="sub">INSUNG SUBJECT GUIDE · 카드 게임 · 2·3학년 선택과목 설계</p>
+  </header>
+  <div class="scene-wrap">
+    <div class="frame pxbox"><canvas id="scene" role="img" aria-label="맑은 하늘 아래 광주인성고 본관 앞 잔디 운동장. 책 더미 위에 흰 눈썹과 외알 안경을 한 늙은 보라색 모자가 있다."></canvas></div>
+  </div>
+  <section class="dlg pxbox" id="dlg" aria-live="polite">
+    <span class="who pxbox" id="who" hidden>길잡이 모자</span>
+    <p id="say"></p>
+    <form id="form" hidden autocomplete="off">
+      <label id="flabel" for="inp"></label>
+      <input class="pxin pxbox" id="inp" inputmode="numeric" autocomplete="off" spellcheck="false">
+      <button class="pxbtn" type="submit">확인</button>
+    </form>
+    <div class="choices" id="choices"></div>
+    <span class="more" id="more" hidden aria-hidden="true">▼</span>
+  </section>
+  <div class="foot" id="hatFoot"></div>
+</main>
+
+<!-- 게임 화면: 1층 현관 · 카드 테이블 · 마무리 · 제출서 -->
+<div id="game" hidden>
+  <header class="cbar">
+    <div class="tb-brand"><canvas class="crest sm" id="crest2" aria-hidden="true"></canvas><b>인성 과목선택 가이드</b><span class="ctag">카드 게임</span></div>
+    <div class="me"><canvas class="px" id="meCv" width="16" height="24" aria-hidden="true"></canvas><span id="meName"></span></div>
+    <span class="tb-save" id="saveState" aria-live="polite"></span>
+    <button class="tb-btn" type="button" id="logout">나가기</button>
+  </header>
+
+  <!-- 1층 현관: 교장선생님을 지나치면 카드 게임 -->
+  <main class="hall" id="hall" hidden>
+    <h2>1층 중앙 현관<small>교장선생님을 지나면 카드 게임이 시작됩니다</small></h2>
+    <div class="scene pxbox"><canvas class="px" id="hallCv" role="img" aria-label="학교 1층 중앙 현관. 교장선생님이 서 있고, 안쪽 카드 탁자 위에 길잡이 모자가 앉아 있다."></canvas></div>
+    <section class="dlg pxbox" id="hdlg" aria-live="polite">
+      <span class="who pxbox"></span>
+      <p></p>
+      <div class="acts" id="hacts"></div>
+      <span class="more" hidden aria-hidden="true">▼</span>
+    </section>
+    <button class="link skip" type="button" id="skip">장면 건너뛰고 카드 펼치기</button>
+  </main>
+
+  <!-- 카드 테이블 -->
+  <div class="table" id="table" hidden>
+    <div class="thead">
+      <div class="ytabs" role="group" aria-label="학년">
+        <button class="ytab" type="button" data-g="1"></button>
+        <button class="ytab" type="button" data-g="2"></button>
+        <button class="ytab" type="button" data-g="3"></button>
+        <button class="ytab ktg" type="button" id="areaTg" aria-expanded="false"></button>
+      </div>
+      <div class="karea" id="area" role="group" aria-label="영역별 이수 학점(1~3학년 합)"></div>
+    </div>
+    <div class="tbody">
+      <main class="deck pxbox" id="deck"></main>
+      <aside class="combo pxbox" id="combo" aria-label="조합판">
+        <button class="combo-sum" type="button" id="comboSum" aria-expanded="false"></button>
+        <div class="combo-in" id="comboIn"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 마무리: 열린 길 → 모자가 계열을 짚음 → 학생이 학과 고르기 -->
+  <main class="fin" id="fin" hidden>
+    <div class="scene pxbox"><canvas class="px" id="finCv" role="img" aria-label="카드 탁자 위의 길잡이 모자가 열린 길을 외치고, 교장선생님과 학생이 듣고 있다."></canvas><div class="big" id="finBig"></div></div>
+    <section class="dlg pxbox" id="fdlg" aria-live="polite"><span class="who pxbox"></span><p></p><span class="more" hidden aria-hidden="true">▼</span></section>
+    <section class="fin-box pxbox" id="finBox"></section>
+  </main>
+
+  <!-- 제출서: 지금 게임과 같은 제출서를 담임 선생님께 내기 -->
+  <main class="fin paper" id="paper" hidden>
+    <div class="scene pxbox"><canvas class="px" id="papCv" role="img" aria-label="카드 탁자 앞에서 교장선생님이 제출서를 받으려고 기다리고, 길잡이 모자와 학생이 함께 있다."></canvas></div>
+    <section class="dlg pxbox" id="pdlg" aria-live="polite"><span class="who pxbox"></span><p></p><span class="more" hidden aria-hidden="true">▼</span></section>
+    <section class="subpaper" id="subPaper"></section>
+    <p class="note subm-note">이 프로그램은 계획과 수요 파악용입니다. 실제 수강 신청은 학교 안내를 따릅니다.</p>
+  </main>
+</div>
+
+<div class="overlay" id="sheet" hidden>
+  <div class="sheet pxbox" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button class="x" type="button" id="sheetClose" aria-label="닫기">✕</button>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+<div class="cpop pxbox" id="pop" hidden></div>
+<div class="toast pxbox" id="toast" hidden role="status"></div>
+<noscript>이 화면은 자바스크립트가 켜져 있어야 동작합니다.</noscript>
+
+<script src="js/config.js?v=5c4efd72"></script>
+<script src="shared/js/icons.js?v=a319df52"></script>
+<script src="shared/js/core.js?v=f5436b3a"></script>
+<script src="shared/js/pixel.js?v=5e14bc38"></script>
+<script src="shared/js/api.js?v=8a588744"></script>
+<script src="shared/js/sprites.js?v=192425ff"></script>
+<script src="js/cards.js?v=868c7ab7"></script>
+</body>
+</html>
