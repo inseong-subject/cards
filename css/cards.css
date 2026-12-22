@@ -246,7 +246,7 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   .combo-sum span{white-space:nowrap}
   .cs-t{color:var(--gold)}
   .combo-sum .arr{margin-left:auto;color:var(--gold)}
-  .combo-in{display:none;max-height:min(70vh,560px);overflow:auto;padding:6px 14px 16px}
+  .combo-in{display:none;max-height:min(70vh,560px);max-height:min(70dvh,560px);overflow:auto;overscroll-behavior:contain;padding:6px 14px 16px}
   .combo.open .combo-in{display:block}
   .combo h2{display:none}
   .cpop{top:auto;bottom:96px}
@@ -340,3 +340,17 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   .lk{min-width:0;flex:1 1 60px;padding:6px 2px 5px}
   .lk small{font-size:12px}
 }
+
+/* 학년: 한 번에 하나만 보임(2026-12-22). 잠긴 학년 탭 · 학년 끝 '다음 학년' 칸 */
+.ytab.locked{background:#2a2350;color:#c9c4e8}
+.ytab.locked small{color:#c9c4e8;display:flex;align-items:center;gap:3px}
+.kgr[hidden]{display:none}
+.gnext{margin:18px 4px 8px;padding:14px 12px 16px;background:#152a5e;box-shadow:0 0 0 3px var(--ink);text-align:center}
+.gnext p{margin:0 0 10px;font-size:15px;line-height:1.6;color:var(--text)}
+.gnext .pxbtn{min-width:min(100%,260px);font-size:17px}
+
+/* 설명 창: 창 안만 스크롤(휴대폰 주소창이 줄었다 늘어도 창이 화면 안에 들어오게) */
+.overlay{overscroll-behavior:contain;z-index:40}   /* 휴대폰 조합판 줄(z 30)이 창 아래를 가리지 않게 */
+.sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;max-height:min(86vh,900px);max-height:min(86dvh,900px)}
+@media (max-width:560px){.sheet{max-height:88vh;max-height:88dvh}}
+.kgr+.kgr{margin-top:0;border-top:0;padding-top:0}   /* 한 학년만 보이므로 학년 사이 줄 없음 */

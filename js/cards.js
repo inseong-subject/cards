@@ -28,21 +28,31 @@
   function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
   let popT = 0;
   function pop(title, line, off) { const p = $('#pop'); p.className = 'cpop pxbox' + (off ? ' off' : ''); p.innerHTML = `<b>${esc(title)}</b><span>${esc(line)}</span>`; p.hidden = false; clearTimeout(popT); popT = setTimeout(() => { p.hidden = true; }, off ? 1700 : 2300); }
-  let sheetBack = null;
+  let sheetBack = null, lockY = null;
+  // 창이 열려 있는 동안 뒤 화면을 그 자리에 고정한다(휴대폰에서 창 안만 스크롤되게)
+  function lockPage() {
+    if (lockY !== null) return; lockY = scrollY;
+    Object.assign(document.body.style, { position: 'fixed', top: `-${lockY}px`, left: '0', right: '0', width: '100%' });
+  }
+  function unlockPage() {
+    if (lockY === null) return; const y = lockY; lockY = null;
+    Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' });
+    scrollTo(0, y);
+  }
   function openSheet(html) {
     const was = !$('#sheet').hidden;
-    $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheetBody').scrollTop = 0; if (!was) sheetBack = document.activeElement;
+    $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('.sheet').scrollTop = 0; if (!was) { sheetBack = document.activeElement; lockPage(); }
     $('#sheetBody').onclick = null;
     setTimeout(() => { const f = $('#sheetBody').querySelector('button,a'); (f || $('#sheetClose')).focus({ preventScroll: true }); }, 30);
   }
-  function closeSheet() { if ($('#sheet').hidden) return; $('#sheet').hidden = true; if (sheetBack && sheetBack.focus && sheetBack.isConnected) sheetBack.focus({ preventScroll: true }); }
+  function closeSheet() { if ($('#sheet').hidden) return; $('#sheet').hidden = true; unlockPage(); if (sheetBack && sheetBack.focus && sheetBack.isConnected) sheetBack.focus({ preventScroll: true }); }
   $('#sheetClose').onclick = closeSheet;
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
   addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
   /* ───────── 상태 ───────── */
   let BOOT = null, M = null, S = null, ME = null;
-  const G = { char: null, target: null, ri: 0, stage: '2-1', joint: {}, dirty: false, saving: false, savedAt: '', subBusy: false };
+  const G = { char: null, target: null, ri: 0, stage: '2-1', joint: {}, dirty: false, saving: false, savedAt: '', subBusy: false, grade: 0 };
   let USE = {}, CAN = [], TOTAL = {};
   const NAME = () => (ME && ME.me.이름) || '';
   const LOOK = () => (G.char ? +G.char.l || 0 : 0);
@@ -264,7 +274,7 @@
         await line('그래, 그럼 어떻게 할래?', { g, mode: 'idle', wait: false });
       }
     }
-    await line('규칙은 간단해. 1학년부터 3학년까지 과목이 학년·블록별로 카드로 펼쳐져 있어. 블록마다 정해진 장수만큼 카드를 골라.', { g, mode: 'idle' });
+    await line('규칙은 간단해. 1학년부터 3학년까지 과목이 학년·블록별로 카드로 펼쳐져 있어. 블록마다 정해진 장수만큼 카드를 골라. 한 학년씩이야. 앞 학년 빈 칸을 다 채워야 다음 학년 카드가 열려.', { g, mode: 'idle' });
     await line('카드를 고를 때마다 갈 수 있는 학과랑 영역별 학점을 바로 다시 세어 줄게. 어떤 카드는 앞 학기에 다른 카드를 먼저 골라야 열려.', { g });
     await line('빈 칸을 다 채우면 네 카드랑 가까운 계열을 짚어 주고, 갈 수 있는 학과를 전부 보여 줄게. 하나로 정해 주진 않아. 고르는 건 너야. 준비됐어?', { g, wait: false });
     await choose(['카드 게임 시작 ▶']);
@@ -305,6 +315,7 @@
     G.dirty = false; G.savedAt = prog ? prog.at : '';
     const src = prog || r.last || r.prev || {};
     G.char = src.char && typeof src.char === 'object' ? Object.assign({ c: Sprites.CLASSES[src.char.c] ? src.char.c : '', l: +src.char.l || 0, g: +src.char.g || 0 }, src.char.j && M.byId[src.char.j] ? { j: String(src.char.j) } : {}) : null;
+    G.grade = 0;                            // 카드 테이블에서 보던 학년(이 접속에서만)
     G.joint = Core.cleanJoint(src.joint);   // 공동 교육과정: 카드 게임에서는 적지 않지만, 지금 게임에서 적은 것은 그대로 지킨다
     $('#meName').innerHTML = `<span class="mn-c">${r.me.학년}학년 ${r.me.반}반 ${r.me.번호}번 </span><b>${esc(r.me.이름)}</b>`;
     drawMe();
@@ -511,20 +522,37 @@
   function startTable() {
     show('table'); scrollTo(0, 0);
     swap = null; hints.clear(); prevOpen = null;
-    renderDeck(true); refresh(); spy();
+    GR = startGrade();
+    renderDeck(true); refresh();
+  }
+  // 학년은 한 번에 하나만 보인다. 앞 학년 빈 칸을 다 채워야 다음 학년 카드가 열린다(선생님 2026-12-22: 스크롤로 학년을 넘기지 않게)
+  const gradeSems = g => Core.SEMS.filter(k => +k[0] === g && M.st[k] && Core.isOpen(S, k));
+  const gradeEmpty = (g, cr) => gradeSems(g).reduce((a, k) => a + cr.sems[k].empty, 0);
+  function gradeLock(g, cr) { for (let h = 1; h < g; h++) if (gradeEmpty(h, cr)) return h; return 0; }   // 막고 있는 앞 학년(없으면 0)
+  function startGrade() {
+    const cr = Core.credits(M, S);
+    if (G.grade && !gradeLock(G.grade, cr)) return G.grade;                    // 같은 접속에서 보던 학년
+    if (![...S.picks].some(k => Core.isOpen(S, k.split('|')[0]))) return 1;     // 처음: 1학년(이미 가진 카드)부터
+    return [1, 2, 3].find(g => gradeEmpty(g, cr)) || [1, 2, 3].find(g => gradeSems(g).length) || 1;
+  }
+  function showGrade(g, quiet) {
+    const cr = Core.credits(M, S), lk = gradeLock(g, cr);
+    if (lk) { toast(`${lk}학년 빈 칸 ${gradeEmpty(lk, cr)}개를 먼저 채우면 ${g}학년 카드가 열립니다.`, 3200); return false; }
+    const moved = g !== GR;
+    GR = G.grade = g; swap = null;
+    $$('.kgr').forEach(el => { el.hidden = +el.dataset.g !== g; });
+    if (moved) {                                                               // 새 학년 카드를 다시 펼치는 움직임
+      const cs = $$(`.kgr[data-g="${g}"] .card`);
+      cs.forEach((el, i) => { el.style.setProperty('--i', Math.min(i, 40)); el.classList.remove('deal'); void el.offsetWidth; el.classList.add('deal'); });
+      setTimeout(() => cs.forEach(el => el.classList.remove('deal')), 1600);
+    }
+    refresh();
+    if (!quiet) scrollTo(0, 0);
+    return true;
   }
   const stickH = () => $('.thead').offsetHeight;
   new ResizeObserver(() => { const h = stickH(); if (h) $('#table').style.setProperty('--stick', h + 'px'); }).observe($('.thead'));
-  $$('.ytab[data-g]').forEach(b => b.onclick = () => { const el = $(`.kgr[data-g="${b.dataset.g}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  // 내려가면서 지금 보는 학년 탭에 불
-  function spy() {
-    if ($('#table').hidden) return;
-    const y = stickH() + 90; let g = 1;
-    $$('.kgr').forEach(el => { if (el.getBoundingClientRect().top <= y) g = +el.dataset.g; });
-    GR = g;
-    $$('.ytab[data-g]').forEach(b => b.setAttribute('aria-current', +b.dataset.g === GR ? 'true' : 'false'));
-  }
-  addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
+  $$('.ytab[data-g]').forEach(b => b.onclick = () => showGrade(+b.dataset.g));
   const LEGEND = () => '<p class="legend">카드 아래 색 점 = 그 과목을 핵심으로 쓰는 계열: ' + FIELDS.map(f => `<span><i style="background:${fcol(f)}"></i>${f}</span>`).join('') + '</p><button class="kph" type="button" data-area>학기별 학점표 보기</button>';
 
   /* ───── 영역별 학점 ─────
@@ -604,7 +632,8 @@
     };
     $('#deck').innerHTML = LEGEND() + [1, 2, 3].map(g => {
       const ks = Core.SEMS.filter(k => +k[0] === g && M.st[k]), open = ks.some(k => Core.isOpen(S, k));
-      return `<section class="kgr" data-g="${g}"><h2>${g}학년<small data-gcr="${g}"></small></h2>${open ? '' : '<p class="kn">이미 가진 카드입니다. 바꾸지 않고 학점과 학과 조합에 바로 셉니다.</p>'}<div class="ksems${open ? '' : ' two'}">${ks.map(semHTML).join('')}</div></section>`;
+      i = 0;
+      return `<section class="kgr" data-g="${g}"${g === GR ? '' : ' hidden'}><h2>${g}학년<small data-gcr="${g}"></small></h2>${open ? '' : '<p class="kn">이미 가진 카드입니다. 바꾸지 않고 학점과 학과 조합에 바로 셉니다.</p>'}<div class="ksems${open ? '' : ' two'}">${ks.map(semHTML).join('')}</div><div class="gnext" data-gnext="${g}"></div></section>`;
     }).join('');
     if (!deal) $$('.card.deal').forEach(e => e.classList.remove('deal'));
     else setTimeout(() => $$('.card.deal').forEach(e => e.classList.remove('deal')), 2600);
@@ -636,8 +665,18 @@
     });
     const cr = Core.credits(M, S), empty = Core.emptySlots(M, S);
     $$('.ytab[data-g]').forEach(b => {
-      const g = +b.dataset.g, ks = Core.SEMS.filter(k => +k[0] === g && Core.isOpen(S, k)), e = ks.reduce((a, k) => a + cr.sems[k].empty, 0);
-      b.innerHTML = `${g}학년 <small>${!ks.length ? `${cr.grades[g].got}학점` : e ? `빈 칸 ${e}` : '다 채움 ★'}</small>`; b.setAttribute('aria-current', g === GR ? 'true' : 'false');
+      const g = +b.dataset.g, ks = gradeSems(g), e = gradeEmpty(g, cr), lk = gradeLock(g, cr);
+      b.innerHTML = `${g}학년 <small>${lk ? `${Pixel.iconHTML('lock', '#c9c4e8', 'sm')}${lk}학년 먼저` : !ks.length ? `${cr.grades[g].got}학점` : e ? `빈 칸 ${e}` : '다 채움 ★'}</small>`;
+      b.setAttribute('aria-current', g === GR ? 'true' : 'false'); b.classList.toggle('locked', !!lk); b.setAttribute('aria-disabled', lk ? 'true' : 'false');
+    });
+    $$('[data-gnext]').forEach(el => {
+      const g = +el.dataset.gnext, e = gradeEmpty(g, cr), held = !gradeSems(g).length, nx = g + 1;
+      el.innerHTML = g < 3
+        ? (held ? `<p>${g}학년은 학교가 정한 과목이라 이미 가진 카드입니다.</p><button class="pxbtn green" type="button" data-next="${nx}">${nx}학년 카드 고르기 ▶</button>`
+          : e ? `<p>${g}학년 빈 칸이 ${e}개 남았습니다. 다 채우면 ${nx}학년 카드가 열립니다.</p><button class="pxbtn plain" type="button" data-gap>빈 칸으로 가기</button>`
+          : `<p>${g}학년 카드를 다 골랐습니다.</p><button class="pxbtn green" type="button" data-next="${nx}">${nx}학년 카드 고르기 ▶</button>`)
+        : (e ? `<p>빈 칸이 ${e}개 남았습니다. 다 채우면 마무리(계열·학과 고르기)로 넘어갑니다.</p><button class="pxbtn plain" type="button" data-gap>빈 칸으로 가기</button>`
+          : `<p>카드를 다 골랐습니다.</p><button class="pxbtn green" type="button" data-done>카드 확정하고 학과 고르기 ▶</button>`);
     });
     $$('[data-gcr]').forEach(e => { const x = cr.grades[e.dataset.gcr]; e.textContent = `${x.got}/${x.planned}학점`; });
     $$('[data-semcr]').forEach(e => { const x = cr.sems[e.dataset.semcr]; e.textContent = `${x.got}/${x.planned}학점${x.open ? (x.empty ? ` · 빈 칸 ${x.empty}` : ' · 다 채움 ★') : ''}`; });
@@ -680,13 +719,15 @@
 
   /* ───── 카드 누르기 ───── */
   function act(fn) {
-    const before = new Set(Core.ending(M, S).open.map(x => x.m.id)), crB = areaVals(Core.credits(M, S)), picksB = [...S.picks].sort().join();
+    const cr0 = Core.credits(M, S), eB = gradeEmpty(GR, cr0);
+    const before = new Set(Core.ending(M, S).open.map(x => x.m.id)), crB = areaVals(cr0), picksB = [...S.picks].sort().join();
     const res = fn();
     const after = Core.ending(M, S).open;
     const opened = after.filter(x => !before.has(x.m.id)).map(x => x.m.n), closed = [...before].filter(id => !after.some(x => x.m.id === id)).map(id => M.byId[id].n);
     hints.clear();
     refresh(crB);
     if ([...S.picks].sort().join() !== picksB) markDirty();
+    if (eB && !gradeEmpty(GR, Core.credits(M, S))) toast(GR < 3 ? `${GR}학년 카드를 다 골랐습니다. ${GR + 1}학년 카드가 열렸습니다(위 ${GR + 1}학년 탭 · 맨 아래 단추).` : (Core.emptySlots(M, S) ? '3학년 카드를 다 골랐습니다.' : '빈 칸을 다 채웠습니다. 이제 학과를 고를 수 있습니다(맨 아래 단추 · 조합판).'), 4200);
     if (opened.length) pop('조합 완성!', `새로 열림: ${opened.slice(0, 4).join(' · ')}${opened.length > 4 ? ` 외 ${opened.length - 4}` : ''}`);
     else if (closed.length) pop('조합이 풀림', `닫힘: ${closed.slice(0, 4).join(' · ')}${closed.length > 4 ? ` 외 ${closed.length - 4}` : ''}`, true);
     return res;
@@ -721,6 +762,9 @@
   }
   $('#deck').addEventListener('click', e => {
     if (e.target.closest('[data-cancel]')) { swap = null; refresh(); return; }
+    const nx = e.target.closest('[data-next]'); if (nx) return showGrade(+nx.dataset.next);
+    if (e.target.closest('[data-gap]')) return goGap();
+    if (e.target.closest('[data-done]')) { saveNow(); location.hash = '#/end'; return; }
     const mini = e.target.closest('.kmini'); if (mini) return courseSheet(mini.dataset.sem, mini.dataset.c);
     const card = e.target.closest('.card'); if (!card) return;
     if (e.target.closest('.q')) return courseSheet(card.dataset.sem, card.dataset.c);
@@ -740,6 +784,7 @@
     if (!k) return;
     const b = M.st[k].blocks.find(x => Core.picksOfBlock(S, x).length < x.pick);
     $('#combo').classList.remove('open');
+    if (+k[0] !== GR) showGrade(+k[0], true);
     const el = document.querySelector(`.room[data-room="${k}|${b.id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast(`${Core.semName(k)} ${blk(k, b.id)}에 빈 칸이 ${b.pick - Core.picksOfBlock(S, b).length}개 있습니다.`);
   }
@@ -747,7 +792,11 @@
     hints = new Set(list.filter(c => M.offer[c]));
     closeSheet(); $('#combo').classList.remove('open');
     if ($('#table').hidden) { location.hash = '#/cards'; setTimeout(() => showHints(list), 300); return; }
-    const first = [...hints].map(c => M.offer[c][0]).sort((a, b) => Core.semIdx(a.sem) - Core.semIdx(b.sem))[0];
+    const cr = Core.credits(M, S);
+    const offers = [...hints].flatMap(c => M.offer[c].map(o => ({ c, sem: o.sem }))).filter(o => Core.isOpen(S, o.sem)).sort((a, b) => Core.semIdx(a.sem) - Core.semIdx(b.sem));
+    const first = offers.find(o => !gradeLock(+o.sem[0], cr));
+    if (!first && offers.length) { const g = +offers[0].sem[0], lk = gradeLock(g, cr); toast(`${offers.map(o => o.c).filter((c, i, a) => a.indexOf(c) === i).join('·')} 카드는 ${g}학년에 있습니다. ${lk}학년 빈 칸을 먼저 채우면 열립니다.`, 4200); }
+    if (first && +first.sem[0] !== GR) showGrade(+first.sem[0], true);
     refresh();
     const el = first && document.querySelector(`.card[data-sem="${first.sem}"].hint`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
